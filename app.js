@@ -4,7 +4,7 @@
 // Data lives in a folder the user picks (File System Access API, Chrome): cloud-mining.json
 // plus daily backups. It is mirrored to localStorage so nothing is lost while disconnected.
 
-const APP_VERSION = '1.12.1';
+const APP_VERSION = '1.12.2';
 const DATA_VERSION = 4; // 3: deposits may have outside: true (paid straight for admin-added contracts); 4: sales
 const STORAGE_KEY = 'cloud-mining-data';
 const PREFS_KEY = 'cloud-mining-prefs';
