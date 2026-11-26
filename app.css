@@ -395,3 +395,9 @@ main.fade-in { animation: fadeIn .28s ease; }
   .back { gap: 12px; }
   .ring { width: 76px; height: 76px; }
 }
+
+/* Error panel shown instead of a blank page (showFatal) */
+.fatal { max-width: 760px; margin: 40px auto; padding: 22px 24px; }
+.fatal h2 { margin: 0 0 8px; font-size: 18px; }
+.fatal pre { white-space: pre-wrap; word-break: break-word; font-size: 12px; max-height: 280px; overflow: auto; padding: 10px 12px; border-radius: 8px; background: rgba(127,127,127,.12); }
+.fatal .row { display: flex; gap: 8px; flex-wrap: wrap; }

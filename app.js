@@ -4,7 +4,7 @@
 // Data lives in a folder the user picks (File System Access API, Chrome): cloud-mining.json
 // plus daily backups. It is mirrored to localStorage so nothing is lost while disconnected.
 
-const APP_VERSION = '1.12.0';
+const APP_VERSION = '1.12.1';
 const DATA_VERSION = 4; // 3: deposits may have outside: true (paid straight for admin-added contracts); 4: sales
 const STORAGE_KEY = 'cloud-mining-data';
 const PREFS_KEY = 'cloud-mining-prefs';
@@ -15,7 +15,7 @@ const AED_PER_USD = 3.6725; // official peg
 
 let data = emptyData();
 let dirHandle = null;
-let fileState = 'none'; // none | connected | reconnect | unsupported
+let fileState = 'none'; // none | loading | connected | reconnect | unsupported
 let backupCount = null;
 let backupDoneFor = null;
 let btcUsd = null;
@@ -1185,6 +1185,7 @@ function renderBanner() {
   const b = $('#fileBanner');
   const chip = $('#fileChip');
   chip.hidden = fileState !== 'connected';
+  if (fileState === 'loading') { b.hidden = true; return; }
   if (fileState === 'connected') {
     b.hidden = true;
     chip.textContent = 'Saved';
@@ -2828,21 +2829,54 @@ function bind() {
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (prefs.theme === 'auto') render(); });
 }
 
+// A browser call that never answers (the folder or IndexedDB) must not leave the page blank.
+function withTimeout(p, ms, what) {
+  return Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error(what + ' did not answer within ' + ms / 1000 + ' s')), ms))]);
+}
+
+// Shown instead of a blank page when drawing fails, so the cause can be seen and reported.
+function showFatal(err) {
+  const main = $('#main');
+  if (!main) return;
+  const msg = (err && (err.stack || err.message)) || String(err);
+  main.innerHTML = `<div class="card fatal">
+    <h2>Something went wrong while drawing this page</h2>
+    <p>Your data is not touched. Try <b>Reload</b>. If it happens again, <b>Copy details</b> and send them over.</p>
+    <pre>${esc(String(msg)).slice(0, 4000)}</pre>
+    <div class="row">
+      <button class="primary" data-fatal="reload">Reload</button>
+      <button data-fatal="copy">Copy details</button>
+      <button data-fatal="prefs" title="Clears the display settings only (theme, tabs, open sections). Your data stays.">Reset display settings</button>
+    </div>
+  </div>`;
+  main.querySelector('[data-fatal=reload]').onclick = () => location.reload();
+  main.querySelector('[data-fatal=copy]').onclick = () => navigator.clipboard?.writeText(`v${APP_VERSION} · ${navigator.userAgent}\n${msg}`).then(() => toast('Copied'));
+  main.querySelector('[data-fatal=prefs]').onclick = () => { try { localStorage.removeItem(PREFS_KEY); } catch { /* ignore */ } location.reload(); };
+}
+function safeRender() {
+  try { render(); } catch (e) { console.error(e); showFatal(e); }
+}
+addEventListener('error', e => { if (!$('#main')?.children.length) showFatal(e.error || e.message); });
+addEventListener('unhandledrejection', e => { if (!$('#main')?.children.length) showFatal(e.reason); });
+
 async function init() {
   applyTheme();
   try { const s = localStorage.getItem(STORAGE_KEY); if (s) data = migrate(JSON.parse(s)); } catch { /* ignore */ }
-  if (!('showDirectoryPicker' in window)) fileState = 'unsupported';
-  else {
-    try { dirHandle = (await IDB.get('dirHandle')) || null; } catch { dirHandle = null; }
+  bind();
+  // Draw straight away from this browser's copy; the folder (if any) refreshes it a moment later.
+  const useFolder = 'showDirectoryPicker' in window;
+  fileState = useFolder ? 'loading' : 'unsupported';
+  safeRender();
+  if (useFolder) {
+    try { dirHandle = (await withTimeout(IDB.get('dirHandle'), 5000, 'Browser storage')) || null; } catch (e) { console.warn(e); dirHandle = null; }
     if (dirHandle) {
       try {
-        if ((await dirHandle.queryPermission({ mode: 'readwrite' })) === 'granted') await loadFromFolder();
+        if ((await withTimeout(dirHandle.queryPermission({ mode: 'readwrite' }), 5000, 'Folder permission')) === 'granted') await withTimeout(loadFromFolder(), 10000, 'The data folder');
         else fileState = 'reconnect';
-      } catch { fileState = 'reconnect'; }
-    }
+      } catch (e) { console.warn(e); fileState = 'reconnect'; }
+    } else fileState = 'none';
   }
-  bind();
-  render();
+  safeRender();
   fetchPrice();
   setInterval(fetchPrice, 60_000);
   if (location.protocol.startsWith('http') && 'serviceWorker' in navigator) {
@@ -2882,6 +2916,6 @@ addEventListener('scroll', hideTip, true);
 addEventListener('resize', hideTip);
 
 // Exposed for testing and for loading data from the console.
-window.cloudMining = { importCsv, compute, warnings, simulate, get data() { return data; }, set data(v) { data = migrate(v); render(); }, save, render };
+window.cloudMining = { importCsv, compute, warnings, simulate, get data() { return data; }, set data(v) { data = migrate(v); safeRender(); }, save, render: safeRender };
 
 init();
