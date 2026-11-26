@@ -4,7 +4,7 @@
 // Data lives in a folder the user picks (File System Access API, Chrome): cloud-mining.json
 // plus daily backups. It is mirrored to localStorage so nothing is lost while disconnected.
 
-const APP_VERSION = '1.12.2';
+const APP_VERSION = '1.12.3';
 const DATA_VERSION = 4; // 3: deposits may have outside: true (paid straight for admin-added contracts); 4: sales
 const STORAGE_KEY = 'cloud-mining-data';
 const PREFS_KEY = 'cloud-mining-prefs';
@@ -15,6 +15,7 @@ const AED_PER_USD = 3.6725; // official peg
 
 let data = emptyData();
 let dirHandle = null;
+let fsStuck = false; // a folder call timed out: Chrome's folder access is hung
 let fileState = 'none'; // none | loading | connected | reconnect | unsupported
 let backupCount = null;
 let backupDoneFor = null;
@@ -1198,7 +1199,8 @@ function renderBanner() {
   if (fileState === 'reconnect') {
     b.innerHTML = `Chrome needs your permission again to save to your data folder <b>${esc(dirHandle?.name || '')}</b>.
       <button class="primary" data-act="reconnect">Reconnect</button>
-      <button data-act="open-folder">Choose a different folder</button>`;
+      <button data-act="open-folder">Choose a different folder</button>
+      ${fsStuck ? `<div class="warn" style="flex-basis:100%">${esc(FS_STUCK_HELP)}</div>` : ''}`;
   } else if (fileState === 'unsupported') {
     b.innerHTML = `This browser can't save to a folder, so data is kept in this browser only. Open the app in <b>Chrome</b> or <b>Edge</b>, or use <b>Export backup</b> in Settings regularly.`;
   } else if (prefs.bannerHidden === todayIso()) {
@@ -2421,11 +2423,17 @@ async function openFolder() {
   } catch (e) { if (e.name !== 'AbortError') toast(e.message, true); }
   render();
 }
+const FS_STUCK_HELP = 'Chrome is not answering about the data folder. Close every Chrome window (check the tray too) and open the app again, or use "Choose a different folder" and pick the same folder.';
 async function reconnect() {
+  toast('Connecting to the data folder…');
   try {
-    if ((await dirHandle.requestPermission({ mode: 'readwrite' })) === 'granted') await loadFromFolder();
-  } catch (e) { toast(e.message, true); }
-  render();
+    // The permission prompt waits for a click, so it gets longer than the folder read.
+    if ((await withTimeout(dirHandle.requestPermission({ mode: 'readwrite' }), 60000, 'Folder permission')) === 'granted') {
+      await withTimeout(loadFromFolder(), 10000, 'The data folder');
+      toast(`Connected to ${dirHandle.name}`);
+    } else toast('Permission to save to the folder was not given.', true);
+  } catch (e) { console.warn(e); fsStuck = /did not answer/.test(e.message); toast(fsStuck ? FS_STUCK_HELP : e.message, true); }
+  safeRender();
 }
 // Reset: move the data file and backups/ into resets/reset-YYYY-MM-DD_HHMM/ (with a note saying what
 // was in it), then start empty. Without a folder, the current data is downloaded instead.
@@ -2873,7 +2881,7 @@ async function init() {
       try {
         if ((await withTimeout(dirHandle.queryPermission({ mode: 'readwrite' }), 5000, 'Folder permission')) === 'granted') await withTimeout(loadFromFolder(), 10000, 'The data folder');
         else fileState = 'reconnect';
-      } catch (e) { console.warn(e); fileState = 'reconnect'; }
+      } catch (e) { console.warn(e); fileState = 'reconnect'; fsStuck = /did not answer/.test(e.message); }
     } else fileState = 'none';
   }
   safeRender();
