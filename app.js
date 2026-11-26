@@ -4,7 +4,7 @@
 // Data lives in a folder the user picks (File System Access API, Chrome): cloud-mining.json
 // plus daily backups. It is mirrored to localStorage so nothing is lost while disconnected.
 
-const APP_VERSION = '1.12.3';
+const APP_VERSION = '1.12.4';
 const DATA_VERSION = 4; // 3: deposits may have outside: true (paid straight for admin-added contracts); 4: sales
 const STORAGE_KEY = 'cloud-mining-data';
 const PREFS_KEY = 'cloud-mining-prefs';
@@ -2423,7 +2423,7 @@ async function openFolder() {
   } catch (e) { if (e.name !== 'AbortError') toast(e.message, true); }
   render();
 }
-const FS_STUCK_HELP = 'Chrome is not answering about the data folder. Close every Chrome window (check the tray too) and open the app again, or use "Choose a different folder" and pick the same folder.';
+const FS_STUCK_HELP = 'Chrome is not answering about the data folder. Click "Choose a different folder" and pick the same folder again (restarting Chrome does not fix this).';
 async function reconnect() {
   toast('Connecting to the data folder…');
   try {

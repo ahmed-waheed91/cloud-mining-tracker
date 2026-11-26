@@ -1,7 +1,7 @@
 // Offline support. Network first so updates show up on the next open; the cache is the fallback.
 // A request that hangs (no answer, no error) falls back to the cached copy after NET_WAIT ms,
 // so a stalled network can't leave the app on a blank page (seen 26 Nov 2026).
-const CACHE = 'cloud-mining-1.12.3';
+const CACHE = 'cloud-mining-1.12.4';
 const NET_WAIT = 4000;
 const ASSETS = ['./', 'index.html', 'app.css', 'app.js', 'vendor/chart.umd.min.js', 'vendor/fonts/inter-var.woff2', 'vendor/fonts/jetbrains-mono-var.woff2', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png'];
 
